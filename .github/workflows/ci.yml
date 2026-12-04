@@ -1,0 +1,29 @@
+# Lint and build on every push and pull request. A green run on main is what lets the
+# home server deploy that commit (it waits for this workflow before rebuilding the stack).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20 # the Dockerfile's node:20-alpine
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # next build also type-checks. No tests yet: `npm test` (vitest) fails when it finds no test files.
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
