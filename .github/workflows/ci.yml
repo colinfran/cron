@@ -1,4 +1,4 @@
-# Lint and build on every push and pull request; on main, then show the home server's deploy.
+# Lint, type-check and build on every push and pull request; on main, then show the home server's deploy.
 name: CI
 
 on:
@@ -11,9 +11,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  # One job per task, side by side: each shows (and fails) on its own in Actions.
+  check:
+    name: ${{ matrix.task }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false # a lint failure doesn't cancel the build: every task reports
+      matrix:
+        include:
+          - task: lint
+            run: npm run lint
+          - task: typecheck
+            run: npx tsc --noEmit
+          - task: build
+            run: npm run build
+          # No test task yet: `npm test` (vitest) fails when it finds no test files.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,9 +34,7 @@ jobs:
           node-version: 20 # the Dockerfile's node:20-alpine
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      # next build also type-checks. No tests yet: `npm test` (vitest) fails when it finds no test files.
-      - run: npm run build
+      - run: ${{ matrix.run }}
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
@@ -32,7 +43,7 @@ jobs:
   # "autodeploy", and this job waits for that report and passes or fails with it.
   # The server's log has the full build output: journalctl --user -u autodeploy.
   deploy:
-    needs: [build]
+    needs: [check]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
